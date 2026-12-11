@@ -1,6 +1,5 @@
 import type { FlashEvent } from '../EventBus';
-import { GameManager } from '../GameManager';
-import { Utils } from '../Utils';
+import { MathUtils } from '../MathUtils';
 import { LivingEntity } from './LivingEntity';
 
 export abstract class Enemy extends LivingEntity {
@@ -8,11 +7,6 @@ export abstract class Enemy extends LivingEntity {
   scoreValue = 10;
   color = '#ffffff';
   stunTimer = 0;
-
-  constructor(x: number, y: number, radius: number, speed: number, hp: number) {
-    super(x, y, radius, speed, hp);
-    GameManager.instance.events.on('flash', this.onFlash);
-  }
 
   update(dt: number): void {
     if (this.stunTimer > 0) {
@@ -22,22 +16,28 @@ export abstract class Enemy extends LivingEntity {
     super.update(dt);
   }
 
-  move(dt: number): void {
-    const player = GameManager.instance.player;
-    this.steerTowards(player.x, player.y);
-    super.move(dt);
+  /** By default an enemy swims straight to the island. A speed of 0 means it stays put. */
+  protected steer(_dt: number): void {
+    this.steerTowards(this.world.player.x, this.world.player.y);
   }
 
-  protected onFlash = (event: FlashEvent): void => {
-    if (Utils.distance(this.x, this.y, event.x, event.y) > event.radius + this.radius) return;
+  override onFlash(event: FlashEvent): void {
+    if (this.dead) return;
+    if (MathUtils.distance(this.x, this.y, event.x, event.y) > event.radius + this.radius) return;
     this.stunTimer = 1.2;
-    GameManager.instance.game.spawnParticles(this.x, this.y, '#ffffff', 3);
+    this.world.spawnParticles(this.x, this.y, '#ffffff', 3);
     this.takeDamage(1.5);
-  };
+  }
 
-  protected onDeath(): void {
-    GameManager.instance.addScore(this.scoreValue);
-    GameManager.instance.game.spawnParticles(this.x, this.y, this.color, 16);
-    GameManager.instance.game.playSound('kill');
+  override onIslandContact(): void {
+    this.dead = true;
+    this.world.damagePlayer(this.damage);
+    this.world.spawnParticles(this.x, this.y, this.color, 20);
+  }
+
+  protected override onDeath(): void {
+    this.world.addScore(this.scoreValue);
+    this.world.spawnParticles(this.x, this.y, this.color, 16);
+    this.world.playSound('kill');
   }
 }
